@@ -10,7 +10,8 @@ const dist = resolve("dist");
 const mime: Record<string, string> = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
   ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png",
-  ".woff2": "font/woff2", ".ttf": "font/ttf", ".json": "application/json"
+  ".woff2": "font/woff2", ".ttf": "font/ttf", ".json": "application/json",
+  ".webmanifest": "application/manifest+json"
 };
 
 test.beforeAll(async () => {
@@ -112,4 +113,34 @@ test("blocked service workers show the support error without a reload loop", asy
     await expect(page.getByRole("alertdialog", { name: "Browser upgrade required" })).toBeVisible({ timeout: 15_000 });
     expect(navigations).toBe(1);
   } finally { await context.close(); }
+});
+
+test("PWA has install icons and opens in a new window offline under its deployment path", async ({ page, context, request }) => {
+  const manifestResponse = await request.get(`${origin}${base}manifest.webmanifest`);
+  const manifest = await manifestResponse.json();
+  expect(manifest).toMatchObject({ id: "./", start_url: "./", scope: "./", display: "standalone" });
+  for (const size of [192, 512]) {
+    const icon = manifest.icons.find((icon: { sizes: string; purpose?: string }) => icon.sizes === `${size}x${size}` && icon.purpose !== "maskable");
+    expect(icon).toBeTruthy();
+    const response = await request.get(`${origin}${base}${icon.src}`);
+    expect(response.ok()).toBe(true);
+    const png = await response.body();
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+  }
+  await page.goto(`${origin}${base}#help`);
+  await expect(page.getByRole("heading", { name: "Help with Word Trail." })).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const cacheNames = await caches.keys();
+    const cacheName = cacheNames.find(name => name.startsWith("word-trail-app-"));
+    return cacheName ? Boolean(await (await caches.open(cacheName)).match(new URL("./", location.href).href)) : false;
+  })).toBe(true);
+  await page.close();
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  await offline.goto(`${origin}${base}?offline=1#help`);
+  await expect(offline.getByRole("heading", { name: "Help with Word Trail." })).toBeVisible();
+  expect(await offline.evaluate(() => crossOriginIsolated)).toBe(true);
+  await offline.getByRole("link", { name: "Back to recorder", exact: true }).click();
+  await expect(offline.getByRole("button", { name: "Start recording", exact: true })).toBeVisible();
 });

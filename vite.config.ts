@@ -1,4 +1,5 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
@@ -13,8 +14,17 @@ function precacheManifest(): Plugin {
       const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => relative(outDir, join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
-        .filter((file) => !file.startsWith("supertonic/") && file !== "isolation-worker.js" && file !== "index.html");
+        .filter((file) => !file.startsWith("supertonic/") && !["isolation-worker.js", "index.html", "precache.json"].includes(file))
+        .sort();
       writeFileSync(join(outDir, "precache.json"), JSON.stringify(files));
+      const revision = createHash("sha256");
+      for (const file of ["index.html", ...files]) {
+        revision.update(file).update(readFileSync(join(outDir, file)));
+      }
+      const workerPath = join(outDir, "isolation-worker.js");
+      const worker = readFileSync(workerPath, "utf8");
+      revision.update(worker);
+      writeFileSync(workerPath, worker.replace("__APP_REVISION__", revision.digest("hex").slice(0, 16)));
     }
   };
 }

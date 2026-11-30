@@ -1,3 +1,5 @@
+import "./pwa/install";
+
 // Static hosts such as GitHub Pages cannot set COOP/COEP response headers.
 // Establish isolation before mounting the app or creating any inference workers.
 async function prepareIsolation() {

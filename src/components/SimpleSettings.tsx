@@ -5,6 +5,7 @@ import { Mic, Palette, RotateCcw, Save, SlidersHorizontal, Volume2, X } from "..
 import { PageSettingsControls } from "./PageSettingsDialog";
 import type { PageStyleSettings } from "../config/pageStyle";
 import { appSettings } from "../config/settings";
+import { InstallApp } from "./InstallApp";
 import { getTranscriptionModelOption, settingsOptions, transcriptionModelOptions, type RuntimeSettings, type SettingsOption } from "../config/settingsOptions";
 import { estimateSecondsRemaining, formatBytes, formatDuration, type ModelInventoryEntry } from "../recorder/modelInventory";
 type SimpleSettingsProps = {
@@ -131,6 +132,7 @@ export const SimpleSettings = defineElement<SimpleSettingsProps>("wt-simple-sett
             </SettingsGroup>
             {translationControls}
             {sessionControls ? <SettingsGroup title="Saved recordings" icon={<Save size={18} aria-hidden="true"/>}>{sessionControls}</SettingsGroup> : null}
+            <InstallApp />
             <SettingsGroup title="Playback" icon={<Volume2 size={18} aria-hidden="true"/>}>
               {isSpeaking ? <p className="settings-hint settings-wide" role="status">Stop playback to change volume and voice settings.</p> : null}
               <div className="volume-settings">

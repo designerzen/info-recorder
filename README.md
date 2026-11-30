@@ -29,7 +29,19 @@ Microphone transcription defaults to browser speech recognition only when `proce
 - OPFS support through `navigator.storage.getDirectory()`
 - AudioWorklet and OffscreenCanvas support for playback and worker-rendered waveform visuals
 
-### Offline use
+### Install as an app (PWA)
+
+Open the deployed HTTPS app, then choose **Install Word Trail** in Settings or Help
+when your browser offers installation. You can also use the browser's **Install app**
+menu. On iPhone or iPad, open in Safari and choose **Share → Add to Home Screen**.
+The installed app opens in its own window.
+
+The production build includes 192px, 512px and maskable app icons and a manifest
+whose scope and app identity follow the deployment base path. Updates finish caching
+the app shell before activation, and wait until existing app windows and tabs close.
+Serve production files over HTTPS (localhost also works); `pnpm dev` is for development.
+
+### Offline availability
 
 Word Trail is an offline application. The production web build registers `isolation-worker.js`,
 which stores the built app so it opens with no network, including in a new tab. It is

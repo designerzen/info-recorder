@@ -1,5 +1,6 @@
 import { h, Fragment } from "../ui/dom";
 import { ArrowLeft } from "../ui/icons";
+import { InstallApp } from "./InstallApp";
 export function HelpPage() {
     return (<article className="help-page" aria-labelledby="help-title">
       <header className="help-intro">
@@ -49,6 +50,7 @@ export function HelpPage() {
         <section aria-labelledby="help-privacy">
           <span className="section-eyebrow">05 / ON YOUR DEVICE</span>
           <h2 id="help-privacy">Understand what stays local</h2>
+          <InstallApp />
           <p>The app does not send microphone audio or transcript text to an application server for transcription. Recording storage and speech models are kept in browser-managed storage on your device.</p>
           <p>You need an internet connection to download models and other required files the first time. A downloaded model can be used again without downloading it, unless you clear site data, change browser or device, or select a different model.</p>
         </section>

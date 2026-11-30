@@ -1,7 +1,8 @@
 // Keeps the app working offline and supplies the policy headers that static hosts
 // cannot configure. Scoped to the app's base path. Recordings stay in OPFS and speech
 // models in their own caches; this only holds the app and files it fetches on first use.
-const APP_CACHE = "word-trail-app-v1";
+const APP_CACHE_PREFIX = `word-trail-app-${encodeURIComponent(self.registration.scope)}-`;
+const APP_CACHE = `${APP_CACHE_PREFIX}__APP_REVISION__`;
 const FILES_CACHE = "word-trail-files-v1";
 const TILES_CACHE = "word-trail-tiles-v1";
 const MAX_CACHED_TILES = 3000;
@@ -11,10 +12,19 @@ const MATCH_OPTIONS = { ignoreVary: true };
 const CACHED_FILES = [/^https:\/\/unpkg\.com\/@ffmpeg\//, /^https:\/\/huggingface\.co\/Supertone\//];
 const TILES = /^https:\/\/tile\.openstreetmap\.org\//;
 
-self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
+// Finish caching the shell before an update can replace the working offline app.
+// Updates wait for existing windows to close, so recording is never interrupted.
+self.addEventListener("install", (event) => event.waitUntil((async () => {
+  const response = await fetch(new URL("precache.json", self.registration.scope), { cache: "no-store" });
+  // Development has no build manifest; isolation must still work there.
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
+  const files = await response.json();
+  const shell = files.filter((file) => !/\.(wasm|onnx|ttf|woff2?|data)$/.test(file));
+  const cache = await caches.open(APP_CACHE);
+  await cache.addAll([self.registration.scope, ...shell.map((file) => new URL(file, self.registration.scope).href)]);
+})()));
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
-  const current = [APP_CACHE, FILES_CACHE, TILES_CACHE];
-  await Promise.all((await caches.keys()).filter((key) => key.startsWith("word-trail-") && !current.includes(key)).map((key) => caches.delete(key)));
+  await Promise.all((await caches.keys()).filter((key) => key.startsWith(APP_CACHE_PREFIX) && key !== APP_CACHE).map((key) => caches.delete(key)));
   await self.clients.claim();
 })()));
 
@@ -27,10 +37,9 @@ async function precache() {
   const response = await fetch(new URL("precache.json", self.registration.scope), { cache: "no-store" }).catch(() => null);
   if (!response?.ok) return;
   const files = (await response.json()).map((file) => new URL(file, self.registration.scope).href);
-  const wanted = new Set([...files, self.registration.scope]);
   const cache = await caches.open(APP_CACHE);
-  // Remove files from older builds, whose hashed names are no longer referenced.
-  await Promise.all((await cache.keys()).filter((request) => !wanted.has(request.url)).map((request) => cache.delete(request)));
+  // Keep assets used by open tabs. Whole older caches are removed on activation,
+  // after the previous worker no longer has clients.
   // The code that starts the app first, so offline use works as early as possible.
   const isLarge = (file) => /\.(wasm|onnx|ttf|woff2?|data)$/.test(file);
   const queue = [self.registration.scope, ...files.filter((file) => !isLarge(file)), ...files.filter(isLarge)];
@@ -101,6 +110,7 @@ self.addEventListener("fetch", (event) => {
     else if (CACHED_FILES.some((pattern) => pattern.test(request.url))) event.respondWith(fromCacheThenNetwork(request, FILES_CACHE));
     return;
   }
+  if (!url.href.startsWith(self.registration.scope)) return;
   // Leave browser cache probes untouched.
   if (request.cache === "only-if-cached" && request.mode !== "same-origin") return;
 

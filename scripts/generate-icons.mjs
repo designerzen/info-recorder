@@ -43,5 +43,9 @@ icns.write('icns');
 icns.writeUInt32BE(8 + chunks.reduce((sum, chunk) => sum + chunk.length, 0), 4);
 await writeFile(new URL('icon.icns', output), Buffer.concat([icns, ...chunks]));
 await copyFile(new URL('512x512.png', output), new URL('../public/icon.png', import.meta.url));
+await writeFile(new URL('../public/icon-192.png', import.meta.url), await sharp(source).resize(192, 192).png().toBuffer());
+// Keep all artwork inside the maskable icon's central safe area on an opaque background.
+await writeFile(new URL('../public/icon-maskable.png', import.meta.url), await sharp(source)
+  .resize(400, 400).extend({ top: 56, bottom: 56, left: 56, right: 56, background: '#faf8f4' }).png().toBuffer());
 await writeFile(new URL('../public/apple-touch-icon.png', import.meta.url), await sharp(source).resize(180, 180).png().toBuffer());
 console.log('Generated Windows, macOS, Linux, and web icons from public/icon.svg.');
