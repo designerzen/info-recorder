@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildExportAudioFilter, buildOriginalCaptions, captionsToSrt, getWavDurationMs, splitExportPhrases, synthesizeTranscriptAudio } from "../../src/transcript/transcriptExport";
+import { buildExportAudioFilter, buildOriginalCaptions, captionsToSrt, getWavDurationMs, splitExportPhrases, synthesizeTranscriptAudio, transcriptToHtmlReport } from "../../src/transcript/transcriptExport";
 import type { TranscriptSentence } from "../../src/transcript/timedTranscript";
 
 vi.mock("../../src/speech/supertonicTts", () => ({
@@ -69,5 +69,20 @@ describe("transcript export timing", () => {
     tag(50, "data"); view.setUint32(54, 4000, true);
     expect(getWavDurationMs(bytes)).toBe(2000);
     expect(() => getWavDurationMs(new Uint8Array(44))).toThrow();
+  });
+
+  it("generates an escaped standalone HTML report with timestamps, translations, and RIX credit", () => {
+    const html = transcriptToHtmlReport({
+      sentences: [sentence("Hello <world> & friends.", 12000, 15000)],
+      translations: { "Hello <world> & friends.": "Bonjour le monde." },
+      translationLanguage: "fr",
+      recordingStartedAt: Date.parse("2026-10-22T12:00:00Z")
+    });
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain("Word-Trail");
+    expect(html).toContain("https://www.rixinclusiveresearch.org/");
+    expect(html).toContain("00:12");
+    expect(html).toContain("Hello &lt;world&gt; &amp; friends.");
+    expect(html).toContain("Bonjour le monde.");
   });
 });

@@ -67,14 +67,24 @@ export class NemotronBrowserASR {
     this.reset();
   }
 
+  resetStream(): void {
+    if (!this.sessions) return;
+    this.reset();
+  }
+
   async transcribe(
     mel: MelSpectrogram,
     languageId: number,
     onChunk: (progress: ChunkProgress) => void,
     signal?: AbortSignal,
+    preserveState = false,
   ): Promise<string> {
     if (!this.sessions) throw new Error("Model is not loaded");
-    this.reset();
+    if (!preserveState) {
+      this.reset();
+    } else {
+      this.transcriptText = "";
+    }
     const totalChunks = Math.ceil(mel.samples / CHUNK_SAMPLES);
 
     for (let chunk = 0; chunk < totalChunks; chunk++) {

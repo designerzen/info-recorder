@@ -231,3 +231,96 @@ export function downloadTranscriptBlob(blob: Blob, filename: string) {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatReportClock(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function transcriptToHtmlReport(options: {
+  sentences: TranscriptSentence[];
+  located?: LocatedTranscriptSentence[];
+  translations?: Record<string, string> | null;
+  translationLanguage?: string;
+  recordingStartedAt?: number | null;
+  title?: string;
+}): string {
+  const {
+    sentences,
+    located = [],
+    translations = null,
+    translationLanguage = "",
+    recordingStartedAt = null,
+    title = "Word-Trail Transcript"
+  } = options;
+  const locatedById = new Map(located.map((item) => [item.id, item]));
+  const dateLabel = recordingStartedAt
+    ? new Date(recordingStartedAt).toLocaleString()
+    : new Date().toLocaleString();
+
+  const rows = sentences.map((sentence, index) => {
+    const time = Number.isFinite(sentence.startMs) ? formatReportClock(sentence.startMs) : "--:--";
+    const loc = locatedById.get(sentence.id);
+    const translation = translations?.[sentence.id];
+    const locHtml = loc
+      ? `<a class="loc" href="https://www.openstreetmap.org/?mlat=${loc.LAT}&mlon=${loc.LONG}#map=17/${loc.LAT}/${loc.LONG}" target="_blank" rel="noopener noreferrer">${loc.LAT.toFixed(4)}, ${loc.LONG.toFixed(4)}</a>`
+      : "";
+    const transHtml = translation
+      ? `<p class="translation" lang="${escapeHtml(translationLanguage)}" dir="auto">${escapeHtml(translation)}</p>`
+      : "";
+    return `<li><div class="meta"><time>${escapeHtml(time)}</time><span>#${index + 1}</span>${locHtml}</div><div class="body"><p>${escapeHtml(sentence.text)}</p>${transHtml}</div></li>`;
+  }).join("\n");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(title)}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; line-height: 1.65; max-width: 740px; margin: 2rem auto; padding: 0 1.25rem; color: #1b1b1b; background: #faf8f4; }
+  @media (prefers-color-scheme: dark) { body { color: #f3f1ed; background: #161514; } li { border-color: #363330; } .meta, .translation, footer { color: #c4bfb8; } }
+  header { margin-bottom: 2rem; border-bottom: 2px solid #a44732; padding-bottom: 1rem; }
+  h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
+  .subtitle { margin: 0; font-size: 0.95rem; opacity: 0.8; }
+  ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+  li { display: grid; grid-template-columns: minmax(5.5rem, auto) 1fr; gap: 0.5rem 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid #dfd8ce; }
+  .meta { font-variant-numeric: tabular-nums; font-size: 0.875rem; color: #57524c; display: flex; flex-direction: column; gap: 0.2rem; }
+  .meta time { font-weight: 700; }
+  .loc { color: inherit; }
+  .body p { margin: 0; font-size: 1.0625rem; }
+  .translation { margin-top: 0.35rem !important; font-style: italic; color: #57524c; }
+  footer { margin-top: 2.5rem; font-size: 0.875rem; color: #57524c; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>${escapeHtml(title)}</h1>
+  <p class="subtitle">Captured with Word-Trail · ${escapeHtml(dateLabel)} · ${sentences.length} sentence${sentences.length === 1 ? "" : "s"}</p>
+</header>
+<main>
+  <ol>
+${rows}
+  </ol>
+</main>
+<footer>
+  Generated locally on-device with <strong>Word-Trail</strong> · Supported by <a href="https://www.rixinclusiveresearch.org/" target="_blank" rel="noopener noreferrer">RIX Inclusive Research</a>.
+</footer>
+</body>
+</html>`;
+}

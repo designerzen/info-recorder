@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { defaultPageStyle } from "../../src/config/pageStyle";
 import {
+  clearPersistedSettings,
   cloneRuntimeSettings,
   defaultRuntimeSettings,
   encodeSettingsInUrl,
   getRealtimeSilenceRms,
+  loadInitialSettings,
+  readPersistedSettings,
   readSettingsFromUrl,
+  readWorkspacePreferences,
+  savePersistedSettings,
+  saveWorkspacePreferences,
   settingsOptions
 } from "../../src/config/settingsOptions";
 
@@ -145,5 +151,44 @@ describe("settingsOptions regressions", () => {
     settings.vad.mode = "transformers-audio-classification";
     settings.vad.ml.fallbackMode = "rms-zcr";
     expect(getRealtimeSilenceRms(settings)).toBe(settings.vad.rmsZcr.minRms);
+  });
+
+  it("persists all runtime settings and workspace preferences in localStorage with URL override precedence", () => {
+    clearPersistedSettings();
+    const customized = cloneRuntimeSettings(defaultRuntimeSettings);
+    customized.transcription.modelId = "wasm:base.en-q5_1";
+    customized.vad.enabled = true;
+    customized.vad.mode = "fixed-rms";
+    customized.tts.volume = 0.25;
+    customized.pageStyle.fontFamily = "'Lexend', sans-serif";
+
+    savePersistedSettings(customized);
+    saveWorkspacePreferences({
+      workspaceView: "timeline",
+      playbackRate: 1.5,
+      transcriptPlaybackChoice: "source:original"
+    });
+
+    const restored = readPersistedSettings();
+    expect(restored.transcription.modelId).toBe("wasm:base.en-q5_1");
+    expect(restored.vad.enabled).toBe(true);
+    expect(restored.vad.mode).toBe("fixed-rms");
+    expect(restored.tts.volume).toBe(0.25);
+    expect(restored.pageStyle.fontFamily).toBe("'Lexend', sans-serif");
+
+    const mergedWithUrl = loadInitialSettings("?vad=rms-zcr");
+    expect(mergedWithUrl.vad.mode).toBe("rms-zcr");
+    expect(mergedWithUrl.transcription.modelId).toBe("wasm:base.en-q5_1");
+    expect(mergedWithUrl.pageStyle.fontFamily).toBe("'Lexend', sans-serif");
+
+    expect(readWorkspacePreferences()).toEqual({
+      workspaceView: "timeline",
+      playbackRate: 1.5,
+      transcriptPlaybackChoice: "source:original"
+    });
+
+    clearPersistedSettings();
+    expect(readPersistedSettings().transcription.modelId).toBe(defaultRuntimeSettings.transcription.modelId);
+    expect(readWorkspacePreferences().workspaceView).toBe("transcript");
   });
 });

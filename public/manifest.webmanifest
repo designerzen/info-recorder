@@ -1,6 +1,6 @@
 {
-  "name": "Word Trail",
-  "short_name": "Word Trail",
+  "name": "Word-Trail",
+  "short_name": "Word-Trail",
   "id": "./",
   "description": "Record speech and location, and turn them into subtitles on your device.",
   "start_url": "./",

@@ -789,8 +789,30 @@ export const settingSectionLabels: Record<SettingsOption["section"], string> = {
   transcript: "Transcript"
 };
 
-export function readSettingsFromUrl(search = window.location.search) {
-  const params = new URLSearchParams(search);
+export const SETTINGS_STORAGE_KEY = "word-trail-settings-v1";
+export const WORKSPACE_PREFS_STORAGE_KEY = "word-trail-workspace-prefs-v1";
+export type WorkspaceView = "transcript" | "timeline" | "cards" | "focus" | "map";
+export type WorkspacePreferences = {
+  workspaceView: WorkspaceView;
+  playbackRate: number;
+  transcriptPlaybackChoice: string;
+};
+
+const VALID_WORKSPACE_VIEWS: ReadonlySet<string> = new Set<WorkspaceView>([
+  "transcript",
+  "timeline",
+  "cards",
+  "focus",
+  "map"
+]);
+
+export const defaultWorkspacePreferences: WorkspacePreferences = {
+  workspaceView: "transcript",
+  playbackRate: 1,
+  transcriptPlaybackChoice: "source:normalized"
+};
+
+function applyParamsToSettings(base: RuntimeSettings, params: URLSearchParams): RuntimeSettings {
   const settings = settingsOptions.reduce((currentSettings, option) => {
     const rawValue = params.get(option.key);
     if (rawValue === null) return currentSettings;
@@ -808,17 +830,18 @@ export function readSettingsFromUrl(search = window.location.search) {
     if (option.kind !== "select") return currentSettings;
     if (!option.options.some((item) => item.value === rawValue)) return currentSettings;
     return option.setValue(currentSettings, rawValue);
-  }, cloneRuntimeSettings(defaultRuntimeSettings));
+  }, cloneRuntimeSettings(base));
 
   const selectedVoiceId = params.get("voice");
   const microphoneDeviceId = params.get("mic");
-  const pageStyle = decodePageStyle(params.get("pageStyle"));
+  const rawPageStyle = params.get("pageStyle");
+  const pageStyle = rawPageStyle !== null ? decodePageStyle(rawPageStyle) : clonePageStyle(settings.pageStyle);
 
   return {
     ...settings,
     microphone: {
       ...settings.microphone,
-      deviceId: microphoneDeviceId ?? settings.microphone.deviceId
+      deviceId: microphoneDeviceId !== null ? microphoneDeviceId : settings.microphone.deviceId
     },
     pageStyle,
     subtitles: {
@@ -827,14 +850,13 @@ export function readSettingsFromUrl(search = window.location.search) {
     },
     tts: {
       ...settings.tts,
-      selectedVoiceId: selectedVoiceId ?? settings.tts.selectedVoiceId
+      selectedVoiceId: selectedVoiceId !== null ? selectedVoiceId : settings.tts.selectedVoiceId
     }
   };
 }
 
-export function encodeSettingsInUrl(settings: RuntimeSettings) {
-  const params = new URLSearchParams(window.location.search);
-
+function serializeSettingsToParams(settings: RuntimeSettings, baseSearch = ""): URLSearchParams {
+  const params = new URLSearchParams(baseSearch);
   for (const option of settingsOptions) {
     const value = option.getValue(settings);
     params.set(option.key, option.kind === "checkbox" ? (value ? "1" : "0") : String(value));
@@ -842,7 +864,80 @@ export function encodeSettingsInUrl(settings: RuntimeSettings) {
   params.set("voice", settings.tts.selectedVoiceId);
   params.set("mic", settings.microphone.deviceId);
   params.set("pageStyle", encodePageStyle(settings.pageStyle));
+  return params;
+}
 
+export function readSettingsFromUrl(search = window.location.search) {
+  return applyParamsToSettings(defaultRuntimeSettings, new URLSearchParams(search));
+}
+
+export function readPersistedSettings(): RuntimeSettings {
+  try {
+    const stored = window.localStorage?.getItem(SETTINGS_STORAGE_KEY);
+    if (!stored) return cloneRuntimeSettings(defaultRuntimeSettings);
+    return applyParamsToSettings(defaultRuntimeSettings, new URLSearchParams(stored));
+  } catch {
+    return cloneRuntimeSettings(defaultRuntimeSettings);
+  }
+}
+
+export function loadInitialSettings(search = window.location.search): RuntimeSettings {
+  const persisted = readPersistedSettings();
+  const urlParams = new URLSearchParams(search);
+  if ([...urlParams.keys()].length === 0) {
+    return persisted;
+  }
+  return applyParamsToSettings(persisted, urlParams);
+}
+
+export function savePersistedSettings(settings: RuntimeSettings) {
+  try {
+    const params = serializeSettingsToParams(settings);
+    window.localStorage?.setItem(SETTINGS_STORAGE_KEY, params.toString());
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+export function clearPersistedSettings() {
+  try {
+    window.localStorage?.removeItem(SETTINGS_STORAGE_KEY);
+    window.localStorage?.removeItem(WORKSPACE_PREFS_STORAGE_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+export function readWorkspacePreferences(): WorkspacePreferences {
+  try {
+    const raw = window.localStorage?.getItem(WORKSPACE_PREFS_STORAGE_KEY);
+    if (!raw) return { ...defaultWorkspacePreferences };
+    const parsed = JSON.parse(raw) as Partial<WorkspacePreferences>;
+    const workspaceView = typeof parsed.workspaceView === "string" && VALID_WORKSPACE_VIEWS.has(parsed.workspaceView)
+      ? (parsed.workspaceView as WorkspaceView)
+      : defaultWorkspacePreferences.workspaceView;
+    const playbackRate = typeof parsed.playbackRate === "number" && Number.isFinite(parsed.playbackRate)
+      ? clamp(parsed.playbackRate, 0.5, 2)
+      : defaultWorkspacePreferences.playbackRate;
+    const transcriptPlaybackChoice = typeof parsed.transcriptPlaybackChoice === "string" && parsed.transcriptPlaybackChoice.length > 0
+      ? parsed.transcriptPlaybackChoice
+      : defaultWorkspacePreferences.transcriptPlaybackChoice;
+    return { workspaceView, playbackRate, transcriptPlaybackChoice };
+  } catch {
+    return { ...defaultWorkspacePreferences };
+  }
+}
+
+export function saveWorkspacePreferences(prefs: WorkspacePreferences) {
+  try {
+    window.localStorage?.setItem(WORKSPACE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+export function encodeSettingsInUrl(settings: RuntimeSettings) {
+  const params = serializeSettingsToParams(settings, window.location.search);
   const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
   window.history.replaceState(null, "", nextUrl);
 }

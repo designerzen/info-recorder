@@ -8,9 +8,9 @@ export const InstallApp = defineElement<Record<string, never>>("wt-install-app",
       return;
     }
     patch(host, <div className="offline-model">
-      <p className="settings-hint">Install Word Trail to open it from your home screen or desktop. After the first download, the app and downloaded models work offline.</p>
+      <p className="settings-hint">Install Word-Trail to open it from your home screen or desktop. After the first download, the app and downloaded models work offline.</p>
       {appInstall.available || appInstall.busy
-        ? <button type="button" disabled={appInstall.busy} onClick={() => void appInstall.install()}>{appInstall.busy ? "Installing…" : "Install Word Trail"}</button>
+        ? <button type="button" disabled={appInstall.busy} onClick={() => void appInstall.install()}>{appInstall.busy ? "Installing…" : "Install Word-Trail"}</button>
         : <p className="settings-hint">Use your browser’s Install app menu. On iPhone or iPad, open in Safari, tap Share, then Add to Home Screen.</p>}
       {appInstall.error ? <p role="status">{appInstall.error}</p> : null}
     </div>);

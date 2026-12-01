@@ -31,6 +31,9 @@ function precacheManifest(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   oxc: { jsx: { runtime: "classic", pragma: "h", pragmaFrag: "Fragment" } },
+  resolve: {
+    dedupe: ["onnxruntime-web"]
+  },
   plugins: [precacheManifest()],
   server: {
     // Browser assertions must not be reset by live edits in a shared workspace.

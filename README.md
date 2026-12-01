@@ -1,6 +1,6 @@
-# Info Recorder
+# Word-Trail
 
-Word Trail (Info Recorder) is an offline speech recorder and transcription app for the browser and Electron desktop. It turns speech and location into subtitles split into sentences. Press a sentence to hear it, play the whole transcript with each word highlighted, or follow the sentences along a route on a map.
+Word-Trail is an offline speech recorder and transcription app for the browser and Electron desktop. It turns speech and location into subtitles split into sentences. Press a sentence to hear it, play the whole transcript with each word highlighted, switch between Transcript, Timeline, Cards, Focus, and Map presentations, or follow sentences along a route on a map. Supported by [RIX Inclusive Research](https://www.rixinclusiveresearch.org/).
 
 No microphone audio is sent to an application server. Transcription runs client-side. On first use, the browser downloads the selected model files and stores them in browser-managed offline storage. Later runs reuse the cached files unless the user clears site data, changes browser profile or device, or changes models.
 

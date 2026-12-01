@@ -163,8 +163,281 @@
 .phrase-map-timeline { display: flex; align-items: center; gap: 12px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
 .phrase-map-timeline input { flex: 1; min-width: 0; min-height: 44px; }
 .map-privacy-note { margin: 0; padding: 6px 12px; color: var(--ds-muted); font-size: 0.875em; }
+/* Brand header & RIX footer — quiet, accessible, theme-aware. */
+.app-brand-bar {
+  order: -2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  min-height: 44px;
+}
+.word-trail-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ds-text);
+  line-height: 1.2;
+}
+.word-trail-mark {
+  display: block;
+  flex: none;
+  border-radius: 6px;
+}
+.app-brand-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.app-brand-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ds-muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.app-brand-links a:hover {
+  background: var(--ds-selected);
+  color: var(--ds-text);
+}
+.app-footer {
+  order: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+.rix-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--ds-muted);
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.rix-badge:hover {
+  background: var(--ds-selected);
+  color: var(--ds-text);
+}
+.rix-badge-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rix-logo-svg {
+  display: block;
+  height: 22px;
+  width: auto;
+  color: currentColor;
+}
+
+/* Presentation views: Timeline, Cards, and Focus (Teleprompter). */
+.timeline-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline-row {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr);
+  gap: 12px 16px;
+  align-items: baseline;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--studio-line);
+}
+.timeline-gutter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-muted);
+  font-size: 0.875rem;
+}
+.timeline-time {
+  font-weight: 700;
+  color: var(--ds-text);
+}
+.timeline-duration,
+.timeline-index {
+  font-size: 0.875rem;
+  color: var(--ds-muted);
+}
+.timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cards-list {
+  display: grid;
+  gap: 14px;
+}
+.phrase-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--ds-border);
+  border-radius: 16px;
+  background: var(--ds-surface);
+}
+.phrase-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.875rem;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.phrase-card-number {
+  font-weight: 700;
+  color: var(--ds-text);
+}
+.phrase-card-body {
+  display: grid;
+  gap: 8px;
+}
+.sentence-location-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript-view-focus {
+  display: flex;
+  flex-direction: column;
+}
+.focus-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  min-height: 220px;
+  padding: 16px 8px;
+  text-align: center;
+}
+.focus-caption-frame {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 34ch;
+  justify-items: center;
+}
+.focus-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 0.9375rem;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.focus-sentence {
+  font-size: clamp(1.5rem, 3.6vw, 2.25rem);
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+.focus-translation {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--ds-muted);
+}
+.focus-partial {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--ds-muted);
+  font-style: italic;
+}
+.focus-empty {
+  color: var(--ds-muted);
+  font-size: 1.0625rem;
+}
+.focus-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.focus-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+/* Easy-to-toggle Talk mode selector in the workspace toolbar. */
+:root:root .app-shell .talk-mode-select {
+  width: auto;
+  max-width: 11.5rem;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.shortcuts-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 16px 0;
+  align-items: baseline;
+}
+.shortcuts-list dt {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.shortcuts-list dd {
+  margin: 0;
+  color: var(--ds-muted);
+}
+.shortcuts-list kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 2px 6px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: 0.875em;
+  text-align: center;
+}
+.shortcuts-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .record-button::before, .record-spinner, .record-glyph, .record-dot, .record-bar { transition: none; }
+  .record-button::before, .record-spinner, .record-glyph, .record-dot, .record-bar, .rix-badge { transition: none; }
   .record-button[data-state="recording"]::after, .record-button[data-working] .record-spinner { animation: none; }
 }
 @media (max-width: 720px) {

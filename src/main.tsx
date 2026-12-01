@@ -16,8 +16,24 @@ import { ReleasesPage } from "./components/ReleasesPage";
 import { PageStyleSheet } from "./components/PageStyleSheet";
 import { PhraseLocationMap } from "./components/PhraseLocationMap";
 import { SimpleSettings } from "./components/SimpleSettings";
+import { RixBadge, WordTrailLogo } from "./components/BrandMark";
+import { CardsTranscriptView, FocusTranscriptView, TimelineTranscriptView } from "./components/TranscriptViews";
 import type { PageStyleSettings } from "./config/pageStyle";
-import { cloneRuntimeSettings, defaultRuntimeSettings, encodeSettingsInUrl, getTranscriptionModelOption, readSettingsFromUrl, type RuntimeTtsSettings, type SettingsOption } from "./config/settingsOptions";
+import {
+    clearPersistedSettings,
+    cloneRuntimeSettings,
+    defaultRuntimeSettings,
+    defaultWorkspacePreferences,
+    encodeSettingsInUrl,
+    getTranscriptionModelOption,
+    loadInitialSettings,
+    readWorkspacePreferences,
+    savePersistedSettings,
+    saveWorkspacePreferences,
+    type RuntimeTtsSettings,
+    type SettingsOption,
+    type WorkspaceView
+} from "./config/settingsOptions";
 import { appSettings, type TranscriptionModelId } from "./config/settings";
 import { getTypefaceAssFamily } from "./config/typefaces";
 import { createTranscriber } from "./recorder/createTranscriber";
@@ -26,7 +42,7 @@ import { createJassubSubtitles } from "./subtitles/createJassubSubtitles";
 import { splitParagraphIntoSentences, type TranscriptSentence } from "./transcript/timedTranscript";
 import { locateTranscriptSentences } from "./transcript/locatedTranscript";
 import { TranscriptDownloads } from "./components/TranscriptDownloads";
-import { buildOriginalCaptions, captionsToSrt, captionsToVtt, downloadTranscriptBlob, locatedTranscriptToGeoJson, locatedTranscriptToGpx } from "./transcript/transcriptExport";
+import { buildOriginalCaptions, captionsToSrt, captionsToVtt, downloadTranscriptBlob, locatedTranscriptToGeoJson, locatedTranscriptToGpx, transcriptToHtmlReport } from "./transcript/transcriptExport";
 import { describeSentence, formatClock } from "./transcript/sentenceMeta";
 import { TranscriptParagraph } from "./components/TranscriptParagraph";
 import { SavedSessions } from "./components/SavedSessions";
@@ -42,16 +58,19 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
     const machine = createNavigationMachine(window.location.hash);
     scope.own(machine.subscribe(scope.invalidate));
     scope.own(machine.dispose);
-    const contextStore = createStateMachine({ settings: (() => readSettingsFromUrl())(),
+    const initialWorkspacePrefs = readWorkspacePreferences();
+    const contextStore = createStateMachine({ settings: loadInitialSettings(),
         microphoneDevices: ([]) as MediaDeviceInfo[],
         currentPage: (() => window.location.hash)(),
-        workspaceView: ("transcript") as "transcript" | "map",
+        workspaceView: initialWorkspacePrefs.workspaceView as WorkspaceView,
+        focusSentenceIndex: 0,
         playbackError: "",
-        playbackRate: 1,
+        playbackRate: initialWorkspacePrefs.playbackRate,
         isDraggingFile: false,
         isEditing: false,
+        isShortcutsOpen: false,
         copyLabel: "Copy",
-        transcriptPlaybackChoice: ("source:normalized") as TranscriptPlaybackChoice }, () => "ready");
+        transcriptPlaybackChoice: initialWorkspacePrefs.transcriptPlaybackChoice as TranscriptPlaybackChoice }, () => "ready");
     let state = contextStore.context;
     scope.own(contextStore.subscribe(() => { state = contextStore.context; scope.invalidate(); }));
     scope.own(contextStore.dispose);
@@ -60,11 +79,13 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
     const setIsSettingsOpen = (value: boolean) => machine.send(value ? "OPEN_SETTINGS" : "CLOSE_SETTINGS");
     const setCurrentPage = (value: string) => { machine.send(value === "#help" ? "HELP" : value === "#downloads" ? "DOWNLOADS" : "WORKSPACE"); contextStore.send({ type: "currentPage", value }); };
     const setWorkspaceView = (value: typeof state.workspaceView | ((previous: typeof state.workspaceView) => typeof state.workspaceView)) => contextStore.send({ type: "workspaceView", value });
+    const setFocusSentenceIndex = (value: number) => contextStore.send({ type: "focusSentenceIndex", value });
     const setPlaybackError = (value: typeof state.playbackError | ((previous: typeof state.playbackError) => typeof state.playbackError)) => contextStore.send({ type: "playbackError", value });
     const setTranscriptPlaybackChoice = (value: typeof state.transcriptPlaybackChoice | ((previous: typeof state.transcriptPlaybackChoice) => typeof state.transcriptPlaybackChoice)) => contextStore.send({ type: "transcriptPlaybackChoice", value });
     const setPlaybackRate = (value: number) => contextStore.send({ type: "playbackRate", value });
     const setIsDraggingFile = (value: boolean) => contextStore.send({ type: "isDraggingFile", value });
     const setIsEditing = (value: boolean) => contextStore.send({ type: "isEditing", value });
+    const setIsShortcutsOpen = (value: boolean) => contextStore.send({ type: "isShortcutsOpen", value });
     const setCopyLabel = (value: string) => contextStore.send({ type: "copyLabel", value });
     const previousPageRef = { current: state.currentPage };
     const playbackRequestRef = { current: 0 };
@@ -92,6 +113,24 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
     const sentencesByParagraph = new WeakMap<TranscriptParagraphData, ReturnType<typeof splitParagraphIntoSentences>>();
     let isHelpPage = state.currentPage === '#help';
     let isReleasesPage = state.currentPage === '#downloads';
+    const syncPlaybackChoiceFromTts = (provider: RuntimeTtsSettings["provider"], voiceId: string, playbackMode: RuntimeTtsSettings["sentencePlaybackMode"]) => {
+        if (playbackMode === "source-audio") {
+            if (!state.transcriptPlaybackChoice.startsWith("source:")) {
+                setTranscriptPlaybackChoice("source:normalized");
+            }
+            return;
+        }
+        const prefix = provider === "web-speech" ? "web:" : provider === "woof" ? "woof:" : "model:";
+        const fallbackVoice = provider === "web-speech"
+            ? speech.browserVoiceOptions[0]?.id ?? voiceId
+            : provider === "woof"
+                ? speech.woofVoiceOptions[0]?.id ?? appSettings.tts.woof.defaultVoiceId
+                : speech.modelVoiceOptions[0]?.id ?? appSettings.tts.supertonic.defaultVoiceId;
+        const resolvedVoice = voiceId || fallbackVoice;
+        if (resolvedVoice) {
+            setTranscriptPlaybackChoice(`${prefix}${resolvedVoice}` as TranscriptPlaybackChoice);
+        }
+    };
     const updateSettings = (option: SettingsOption, value: boolean | number | string) => {
         setSettings((current) => {
             if (option.kind === "checkbox" && typeof value === "boolean") {
@@ -101,7 +140,11 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
                 return option.setValue(current, value);
             }
             if (option.kind === "select" && typeof value === "string") {
-                return option.setValue(current, value);
+                const next = option.setValue(current, value);
+                if (option.key === "sentencePlaybackMode" || option.key === "voiceEngine") {
+                    syncPlaybackChoiceFromTts(next.tts.provider, next.tts.selectedVoiceId, next.tts.sentencePlaybackMode);
+                }
+                return next;
             }
             return current;
         });
@@ -113,7 +156,12 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
         }));
     };
     const resetSettings = () => {
+        clearPersistedSettings();
         setSettings(cloneRuntimeSettings(defaultRuntimeSettings));
+        setWorkspaceView(defaultWorkspacePreferences.workspaceView);
+        setPlaybackRate(defaultWorkspacePreferences.playbackRate);
+        setTranscriptPlaybackChoice(defaultWorkspacePreferences.transcriptPlaybackChoice as TranscriptPlaybackChoice);
+        speech.setPlaybackRate(defaultWorkspacePreferences.playbackRate);
     };
     const setMicrophone = (deviceId: string) => {
         setSettings((current) => ({
@@ -379,10 +427,10 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
     };
     scope.own(speech.subscribePosition(() => {
         applyHighlight();
-        // Only the map and the optional overlay render from the position, one sentence at a time.
+        // Map, Focus view, and the optional overlay render from the position, one sentence at a time.
         if (speech.activeSentenceId !== highlightRef.lastSentenceId || showSubtitleOverlay) {
             highlightRef.lastSentenceId = speech.activeSentenceId;
-            if (state.workspaceView === "map" || showSubtitleOverlay)
+            if (state.workspaceView === "map" || state.workspaceView === "focus" || showSubtitleOverlay)
                 scope.invalidate();
         }
     }));
@@ -392,9 +440,16 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
     };
     const handleTranscriptPlaybackChoice = (value: TranscriptPlaybackChoice) => {
         setTranscriptPlaybackChoice(value);
+        if (value.startsWith("source:")) {
+            updateTtsSettings({
+                sentencePlaybackMode: "source-audio"
+            });
+            return;
+        }
         if (value.startsWith("web:")) {
             updateTtsSettings({
                 provider: "web-speech",
+                sentencePlaybackMode: "tts",
                 selectedVoiceId: value.slice("web:".length)
             });
             return;
@@ -402,6 +457,7 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
         if (value.startsWith("woof:")) {
             updateTtsSettings({
                 provider: "woof",
+                sentencePlaybackMode: "tts",
                 selectedVoiceId: value.slice("woof:".length)
             });
             return;
@@ -409,6 +465,7 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
         if (value.startsWith("model:")) {
             updateTtsSettings({
                 provider: "supertonic-web",
+                sentencePlaybackMode: "tts",
                 selectedVoiceId: value.slice("model:".length)
             });
         }
@@ -487,8 +544,23 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
         const workProgress = isBusyTranscribingMedia ? recorder.mediaTranscriptionProgress : recorder.isModelLoading && recorder.modelLoadProgress > 0 ? recorder.modelLoadProgress : null;
         // Uploaded media has no location, so the map only exists for recordings.
         const canShowMap = !recorder.sourceMedia;
-        const view = canShowMap ? state.workspaceView : "transcript";
-        const views = canShowMap ? ["transcript", "map"] as const : ["transcript"] as const;
+        const view: WorkspaceView = !canShowMap && state.workspaceView === "map" ? "transcript" : state.workspaceView;
+        const views: readonly WorkspaceView[] = canShowMap
+            ? ["transcript", "timeline", "cards", "focus", "map"]
+            : ["transcript", "timeline", "cards", "focus"];
+        const viewLabels: Record<WorkspaceView, string> = {
+            transcript: "Transcript",
+            timeline: "Timeline",
+            cards: "Cards",
+            focus: "Focus",
+            map: "Map"
+        };
+        const locatedById = new Map(locatedPhraseMessages.map((item) => [item.id, item]));
+        const translationsById = translation.enabled
+            ? Object.fromEntries(transcriptSentences.flatMap((sentence) => translation.translations[sentence.id]?.source === sentence.text
+                ? [[sentence.id, translation.translations[sentence.id].text]]
+                : []))
+            : null;
         const toggleRecording = () => {
             if (recorder.isPaused) void recorder.resume();
             else if (recorder.isRecording) void recorder.pause();
@@ -499,6 +571,7 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
           <main className="app-shell compact-app" data-recording={capturing} data-has-content={hasTranscript} data-workspace={hasWorkspace} data-page={page ? "document" : "workspace"}>
             <PageStyleSheet settings={state.settings.pageStyle} />
             <TranscriptionSupportDialog isOpen={!recorder.isTranscriptionSupported} requiresCrossOriginIsolation={recorder.requiresCrossOriginIsolation} requiresWebGpu={recorder.requiresWebGpu} support={recorder.runtimeSupport} />
+            <ShortcutsDialog isOpen={state.isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <SimpleSettings
               disabled={capturing || isBusyTranscribingMedia || isBlocking}
               isOpen={machine.value.endsWith("-settings")}
@@ -524,10 +597,20 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
               </div>}
               onReset={() => { translation.disable(); resetSettings(); }}
               onSetPageStyle={setPageStyle} onSetMicrophone={setMicrophone}
-              onSetVoice={speech.setSelectedVoiceId} onUpdate={updateSettings}
+              onSetVoice={(voiceId) => {
+                speech.setSelectedVoiceId(voiceId);
+                syncPlaybackChoiceFromTts(state.settings.tts.provider, voiceId, "tts");
+              }}
+              onUpdate={updateSettings}
             />
             {page ? <div className="app-document" inert={machine.value.endsWith("-settings")}>{page}</div> : <div className="app-layout" inert={machine.value.endsWith("-settings")}>
-              <h1 className="sr-only" id="recorder-title" tabIndex={-1}>Word Trail</h1>
+              <header className="app-brand-bar">
+                <WordTrailLogo asHeading id="recorder-title" size={26} />
+                <nav className="app-brand-links" aria-label="Word-Trail links">
+                  <a href="#help">Help</a>
+                  <a href="#downloads">Desktop</a>
+                </nav>
+              </header>
               {/* First in Tab order, though shown below: a long transcript must not stand between Tab and Record. */}
               <div className="record-control">
                 {showCapture ? <div className="live-capture" data-state={recorder.isPaused ? "paused" : recorder.isPreparing ? "starting" : "recording"}>
@@ -575,14 +658,20 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
               </div>
               {hasWorkspace ? <header className="workspace-toolbar">
                 <div className="workspace-tabs" role="tablist" aria-label="Workspace view">
-                  {views.map(item => <button key={item} id={`${item}-tab`} type="button" role="tab"
-                    aria-selected={view === item} aria-controls={`${item}-panel`} tabIndex={view === item ? 0 : -1}
+                  {views.map((item, idx) => <button key={item} id={`${item}-tab`} type="button" role="tab"
+                    aria-selected={view === item} aria-controls={item === "map" ? "map-panel" : "transcript-panel"} tabIndex={view === item ? 0 : -1}
                     onClick={() => setWorkspaceView(item)} onKeyDown={(event: KeyboardEvent) => {
-                      if (!canShowMap || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                       event.preventDefault();
-                      const next = event.key === "Home" ? "transcript" : event.key === "End" ? "map" : item === "map" ? "transcript" : "map";
-                      setWorkspaceView(next); document.getElementById(`${next}-tab`)?.focus();
-                    }}>{item === "map" ? "Map" : "Transcript"}</button>)}
+                      const nextIndex = event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? views.length - 1
+                          : (idx + (event.key === "ArrowRight" ? 1 : -1) + views.length) % views.length;
+                      const next = views[nextIndex];
+                      setWorkspaceView(next);
+                      document.getElementById(`${next}-tab`)?.focus();
+                    }}>{viewLabels[item]}</button>)}
                 </div>
                 {hasTranscript || recorder.isPaused ? <div className="workspace-tools">
                   {state.isEditing ? <button type="button" className="done-button" onClick={() => setIsEditing(false)}>Done</button> : null}
@@ -593,6 +682,10 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
                       {speech.isSpeaking && !speech.isPlaybackPaused ? <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1" /><rect x="14" y="3" width="5" height="18" rx="1" /></svg> : <Play size={20} />}
                     </button>
                     {speech.isSpeaking ? <button className="speech-button" type="button" onClick={stopTranscript} aria-label="Stop reading the transcript aloud" title="Stop"><Square size={20} /></button> : null}
+                    <select className="talk-mode-select" aria-label="Talk mode" title="Talk mode" value={state.transcriptPlaybackChoice} disabled={speech.isSpeaking}
+                      onChange={(event: DomEvent<Event, HTMLSelectElement>) => handleTranscriptPlaybackChoice(event.currentTarget.value as TranscriptPlaybackChoice)}>
+                      {transcriptPlaybackOptions.map((group) => <optgroup key={group.group} label={group.group}>{group.items.map((item) => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>)}</optgroup>)}
+                    </select>
                   </> : null}
                   {hasTranscript ? <div className="transcript-search">
                     <Search size={18} />
@@ -629,12 +722,20 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
                       {hasTranscript ? <>
                       <div className="transcript-export-buttons">
                       <button type="button" onClick={() => downloadText(`${playbackText}\n`, "transcript.txt", "text/plain")}>Download text</button>
+                      <button type="button" onClick={() => downloadText(transcriptToHtmlReport({
+                        sentences: transcriptSentences,
+                        located: locatedPhraseMessages,
+                        translations: translationsById,
+                        translationLanguage: state.settings.translation.targetLanguage,
+                        recordingStartedAt: recorder.recordingStartedAt
+                      }), "word-trail-report.html", "text/html")}>Shareable report (HTML)</button>
                     <button type="button" onClick={() => downloadText(captionsToSrt(buildOriginalCaptions(transcriptSentences)), "transcript.srt", "application/x-subrip")}>Subtitles (SRT)</button>
                     <button type="button" onClick={() => downloadText(captionsToVtt(buildOriginalCaptions(transcriptSentences)), "transcript.vtt", "text/vtt")}>Subtitles (VTT)</button>
                     {locatedPhraseMessages.length > 0 ? <>
                       <button type="button" onClick={() => downloadText(locatedTranscriptToGpx(locatedPhraseMessages, recorder.locationTrack, recorder.recordingStartedAt), "transcript.gpx", "application/gpx+xml")}>Route (GPX)</button>
                       <button type="button" onClick={() => downloadText(locatedTranscriptToGeoJson(locatedPhraseMessages, recorder.locationTrack, recorder.recordingStartedAt), "transcript.geojson", "application/geo+json")}>Route (GeoJSON)</button>
                     </> : null}
+                    <button type="button" onClick={() => { closeMoreMenu(); setIsShortcutsOpen(true); }}>Keyboard shortcuts (?)</button>
                   </div>
                   <details className="more-media">
                         <summary>Audio and video</summary>
@@ -653,14 +754,57 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
               </p> : null}
               {recorder.error ? <p className="error" role="alert">{recorder.error}</p> : null}
               {recorder.opfsError ? <p className="error" role="alert">Saving failed: {recorder.opfsError}</p> : null}
-              {hasWorkspace ? <section ref={transcriptRef} id="transcript-panel" hidden={view === "map"} className="transcript" role="tabpanel" aria-labelledby="transcript-tab" aria-label="Transcript" aria-live="polite" onKeyDown={returnToSearch}>
-                {transcriptParagraphs.map((paragraph) => <TranscriptParagraph key={paragraph.id} sentences={paragraph.sentences}
-                  translations={translation.enabled ? Object.fromEntries(paragraph.sentences.flatMap((sentence) => translation.translations[sentence.id]?.source === sentence.text ? [[sentence.id, translation.translations[sentence.id].text]] : [])) : null}
-                  translationKey={translation.enabled ? paragraph.sentences.map((sentence) => translation.translations[sentence.id]?.source === sentence.text ? translation.translations[sentence.id].text : "").join("\n") : ""}
-                  translationLanguage={state.settings.translation.targetLanguage} disabled={isSentencePlaybackUnavailable} editing={state.isEditing}
-                  onPlay={playSentenceFromTranscript} onEdit={recorder.editSentence} />)}
-                {recorder.paragraphs.slice(transcriptParagraphs.length).map((paragraph, index) => <p key={`plain-${index}`} className="transcript-paragraph">{paragraph}</p>)}
-                {recorder.partialText ? <p key="partial" className="partial">{recorder.partialText}</p> : null}
+              {hasWorkspace ? <section ref={transcriptRef} id="transcript-panel" hidden={view === "map"} className={`transcript transcript-view-${view}`} role="tabpanel" aria-labelledby={`${view === "map" ? "transcript" : view}-tab`} aria-label={viewLabels[view === "map" ? "transcript" : view]} aria-live="polite" onKeyDown={returnToSearch}>
+                {view === "timeline" ? (
+                  <TimelineTranscriptView
+                    sentences={transcriptSentences}
+                    locatedById={locatedById}
+                    translations={translationsById}
+                    translationLanguage={state.settings.translation.targetLanguage}
+                    partialText={recorder.partialText}
+                    disabled={isSentencePlaybackUnavailable}
+                    editing={state.isEditing}
+                    onPlay={playSentenceFromTranscript}
+                    onEdit={recorder.editSentence}
+                  />
+                ) : view === "cards" ? (
+                  <CardsTranscriptView
+                    sentences={transcriptSentences}
+                    locatedById={locatedById}
+                    translations={translationsById}
+                    translationLanguage={state.settings.translation.targetLanguage}
+                    partialText={recorder.partialText}
+                    disabled={isSentencePlaybackUnavailable}
+                    editing={state.isEditing}
+                    onPlay={playSentenceFromTranscript}
+                    onEdit={recorder.editSentence}
+                  />
+                ) : view === "focus" ? (
+                  <FocusTranscriptView
+                    sentences={transcriptSentences}
+                    locatedById={locatedById}
+                    translations={translationsById}
+                    translationLanguage={state.settings.translation.targetLanguage}
+                    partialText={recorder.partialText}
+                    disabled={isSentencePlaybackUnavailable}
+                    activeSentenceId={speech.activeSentenceId}
+                    focusIndex={state.focusSentenceIndex}
+                    isSpeaking={speech.isSpeaking}
+                    onSelectIndex={setFocusSentenceIndex}
+                    onPlay={playSentenceFromTranscript}
+                    onStop={stopTranscript}
+                  />
+                ) : (
+                  <>
+                    {transcriptParagraphs.map((paragraph) => <TranscriptParagraph key={paragraph.id} sentences={paragraph.sentences}
+                      translations={translation.enabled ? Object.fromEntries(paragraph.sentences.flatMap((sentence) => translation.translations[sentence.id]?.source === sentence.text ? [[sentence.id, translation.translations[sentence.id].text]] : [])) : null}
+                      translationKey={translation.enabled ? paragraph.sentences.map((sentence) => translation.translations[sentence.id]?.source === sentence.text ? translation.translations[sentence.id].text : "").join("\n") : ""}
+                      translationLanguage={state.settings.translation.targetLanguage} disabled={isSentencePlaybackUnavailable} editing={state.isEditing}
+                      onPlay={playSentenceFromTranscript} onEdit={recorder.editSentence} />)}
+                    {recorder.paragraphs.slice(transcriptParagraphs.length).map((paragraph, index) => <p key={`plain-${index}`} className="transcript-paragraph">{paragraph}</p>)}
+                    {recorder.partialText ? <p key="partial" className="partial">{recorder.partialText}</p> : null}
+                  </>
+                )}
                 <div ref={transcriptEndRef} className="transcript-end-anchor" aria-hidden="true" />
               </section> : null}
               {showSubtitleOverlay ? <div className="subtitle-layer" aria-hidden="true"><canvas ref={setSubtitleCanvas.setCanvas} className="subtitle-canvas" /></div> : null}
@@ -673,6 +817,9 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
               {state.playbackError ? <p role="alert" className="error">{state.playbackError}</p> : null}
               {!state.playbackError && speech.speechStatus.includes("failed") ? <p role="alert" className="error">{speech.speechStatus}</p> : null}
               {state.isDraggingFile ? <div className="drop-overlay" aria-hidden="true"><Upload size={32} /><span>Drop to transcribe</span></div> : null}
+              <footer className="app-footer">
+                <RixBadge />
+              </footer>
             </div>}
           </main>
         );
@@ -732,7 +879,16 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
                 : isBusyTranscribingMedia ? recorder.progress || "Preparing media. You can review the transcript as text arrives." : "";
         patch(host, render());
         scope.watch("settings-url", [state.settings], () => {
+            savePersistedSettings(state.settings);
             encodeSettingsInUrl(state.settings);
+        });
+        scope.watch("workspace-prefs", [state.workspaceView, state.playbackRate, state.transcriptPlaybackChoice], () => {
+            saveWorkspacePreferences({
+                workspaceView: state.workspaceView,
+                playbackRate: state.playbackRate,
+                transcriptPlaybackChoice: state.transcriptPlaybackChoice
+            });
+            speech.setPlaybackRate(state.playbackRate);
         });
         scope.watch("hash-navigation", [], () => {
             const syncPage = () => setCurrentPage(window.location.hash);
@@ -740,7 +896,7 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
             return () => window.removeEventListener("hashchange", syncPage);
         });
         scope.watch("page-focus", [state.currentPage, isHelpPage, isReleasesPage], () => {
-            document.title = isHelpPage ? "Help — Word Trail" : isReleasesPage ? "Downloads — Word Trail" : "Word Trail";
+            document.title = isHelpPage ? "Help — Word-Trail" : isReleasesPage ? "Downloads — Word-Trail" : "Word-Trail";
             // Move focus for in-app navigation; leave initial page focus to the browser.
             if (previousPageRef.current !== state.currentPage) {
                 document.getElementById(isHelpPage ? "help-title" : isReleasesPage ? "releases-title" : "recorder-title")?.focus({ preventScroll: true });
@@ -749,7 +905,7 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
             window.scrollTo(0, 0);
         });
         scope.watch("history-settings", [], () => {
-            const syncSettingsFromUrl = () => setSettings(readSettingsFromUrl());
+            const syncSettingsFromUrl = () => setSettings(loadInitialSettings());
             window.addEventListener("popstate", syncSettingsFromUrl);
             return () => window.removeEventListener("popstate", syncSettingsFromUrl);
         });
@@ -1003,12 +1159,80 @@ const App = defineElement<Record<string, never>>("wt-app", (initialProps, host) 
                 return;
             transcriptEndRef.current?.scrollIntoView({ block: "end" });
         });
+        scope.watch("keyboard-shortcuts", [], () => {
+            const onKeyDown = (event: KeyboardEvent) => {
+                if (event.metaKey || event.ctrlKey || event.altKey)
+                    return;
+                const target = event.target as HTMLElement | null;
+                if (target?.matches?.("input, textarea, select, [contenteditable]"))
+                    return;
+                if (machine.value.endsWith("-settings"))
+                    return;
+                if (event.key === "Escape" && state.isShortcutsOpen) {
+                    event.preventDefault();
+                    setIsShortcutsOpen(false);
+                    return;
+                }
+                if (event.key === "?") {
+                    event.preventDefault();
+                    setIsShortcutsOpen(!state.isShortcutsOpen);
+                    return;
+                }
+                if (state.isShortcutsOpen)
+                    return;
+                if (event.key === "/" && searchInputRef.current) {
+                    event.preventDefault();
+                    searchInputRef.current.focus();
+                    return;
+                }
+                const viewByDigit: Record<string, WorkspaceView> = {
+                    "1": "transcript",
+                    "2": "timeline",
+                    "3": "cards",
+                    "4": "focus",
+                    "5": "map"
+                };
+                const targetView = viewByDigit[event.key];
+                if (targetView && (playbackText.length > 0 || recorder.isRecording || recorder.isPreparing || isBusyTranscribingMedia)) {
+                    if (targetView === "map" && recorder.sourceMedia)
+                        return;
+                    event.preventDefault();
+                    setWorkspaceView(targetView);
+                }
+            };
+            document.addEventListener("keydown", onKeyDown);
+            return () => document.removeEventListener("keydown", onKeyDown);
+        });
         scope.flush();
     }
     scope.setRefresh(refresh);
     refresh();
     return { update(props) { refresh(); }, dispose: scope.dispose };
 });
+function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+    if (!isOpen)
+        return null;
+    return (<div className="error-overlay" role="presentation" onClick={(event: Event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section aria-label="Keyboard shortcuts" aria-modal="true" className="error-dialog shortcuts-dialog" role="dialog">
+        <h2>Keyboard shortcuts</h2>
+        <dl className="shortcuts-list">
+          <dt><kbd>1</kbd> – <kbd>5</kbd></dt>
+          <dd>Switch between Transcript, Timeline, Cards, Focus, and Map views</dd>
+          <dt><kbd>/</kbd></dt>
+          <dd>Jump to transcript search</dd>
+          <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt>
+          <dd>Play or stop the focused sentence in your selected Talk mode</dd>
+          <dt><kbd>?</kbd></dt>
+          <dd>Open or close this shortcuts guide</dd>
+          <dt><kbd>Esc</kbd></dt>
+          <dd>Close dialogs, menus, or return to search</dd>
+        </dl>
+        <div className="shortcuts-actions">
+          <button type="button" data-intent="primary" onClick={onClose}>Close</button>
+        </div>
+      </section>
+    </div>);
+}
 function TranscriptionSupportDialog({ isOpen, requiresCrossOriginIsolation, requiresWebGpu, support }: {
     isOpen: boolean;
     requiresCrossOriginIsolation: boolean;

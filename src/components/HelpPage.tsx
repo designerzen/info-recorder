@@ -1,11 +1,13 @@
 import { h, Fragment } from "../ui/dom";
 import { ArrowLeft } from "../ui/icons";
 import { InstallApp } from "./InstallApp";
+import { RixBadge, WordTrailLogo } from "./BrandMark";
 export function HelpPage() {
     return (<article className="help-page" aria-labelledby="help-title">
       <header className="help-intro">
+        <WordTrailLogo size={30} />
         <span className="hero-kicker">A little guidance</span>
-        <h1 id="help-title" tabIndex={-1}>Help with <em>Word Trail.</em></h1>
+        <h1 id="help-title" tabIndex={-1}>Help with <em>Word-Trail.</em></h1>
         <p>Turn spoken words into text. Record your microphone or choose an audio or video file, then read, listen to, and download your transcript. Audio transcription runs on your device.</p>
         <a className="help-back" href="#recorder"><ArrowLeft size={18} aria-hidden="true"/> Back to recorder</a>
       </header>
@@ -25,7 +27,7 @@ export function HelpPage() {
         <section aria-labelledby="help-review">
           <span className="section-eyebrow">02 / REVIEW & LISTEN</span>
           <h2 id="help-review">Follow your words</h2>
-          <p>Read the text in <strong>Transcript</strong>. Select a completed sentence to hear it, or use the <strong>Play</strong> button to listen to the passage.</p>
+          <p>Read the text in <strong>Transcript</strong>, or switch between <strong>Timeline</strong>, <strong>Cards</strong>, <strong>Focus</strong> (large teleprompter view), and <strong>Map</strong> to present your words in the format that suits you best. Select any completed sentence to hear it, or use the <strong>Play</strong> button to listen to the passage.</p>
           <p>The <strong>Voice</strong> list under <strong>More options</strong> (the three dots) lets you choose original audio, normalised audio, a browser voice, or a local model voice. The Underdog Woof voices, Juno and Mira, download 41 MB once and then work offline on any device. The larger Supertonic voices need WebGPU.</p>
           <p>Use <strong>Map</strong> to see where recorded phrases were captured when location is available. Your browser may ask for location permission; without it, phrases can have an unknown location.</p>
           <p><strong>Using a keyboard?</strong> Press Tab to reach the controls, the search box and then the sentences, and Enter or Space to play one. In the search box, Enter finds the next match and Shift+Enter the previous one. <strong>Go to sentence</strong> moves you to the match, and Escape brings you back to the search box.</p>
@@ -66,5 +68,8 @@ export function HelpPage() {
           </ul>
         </section>
       </div>
+      <footer className="app-footer">
+        <RixBadge />
+      </footer>
     </article>);
 }

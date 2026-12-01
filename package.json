@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Word Trail — private audio recording and on-device transcription.",
+  "description": "Word-Trail — private audio recording and on-device transcription.",
   "author": "designerzen",
   "main": "electron/main.cjs",
   "packageManager": "pnpm@10.34.5",

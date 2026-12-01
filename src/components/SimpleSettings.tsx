@@ -6,6 +6,7 @@ import { PageSettingsControls } from "./PageSettingsDialog";
 import type { PageStyleSettings } from "../config/pageStyle";
 import { appSettings } from "../config/settings";
 import { InstallApp } from "./InstallApp";
+import { WordTrailMark } from "./BrandMark";
 import { getTranscriptionModelOption, settingsOptions, transcriptionModelOptions, type RuntimeSettings, type SettingsOption } from "../config/settingsOptions";
 import { estimateSecondsRemaining, formatBytes, formatDuration, type ModelInventoryEntry } from "../recorder/modelInventory";
 type SimpleSettingsProps = {
@@ -85,8 +86,9 @@ export const SimpleSettings = defineElement<SimpleSettingsProps>("wt-simple-sett
         return (<div className="settings-overlay" role="presentation">
       <section ref={dialogRef} aria-label="User settings" aria-modal="true" className="settings-dialog" role="dialog" onKeyDown={handleDialogKeyDown}>
         <header className="settings-dialog-header">
-          <div>
-            <h2>Settings</h2>
+          <div className="word-trail-logo">
+            <WordTrailMark size={24} />
+            <h2>Word-Trail Settings</h2>
           </div>
           <button type="button" onClick={onClose} title="Close settings" aria-label="Close settings">
             <X size={18}/>

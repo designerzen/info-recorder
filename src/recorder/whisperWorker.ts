@@ -75,7 +75,7 @@ const MOONSHINE_STREAMING_FILES = [
 const PIPELINE_OPTIONS = {
   dtype: {
     encoder_model: "fp32",
-    decoder_model_merged: "fp32"
+    decoder_model_merged: "q4"
   }
 } as const;
 
@@ -142,6 +142,7 @@ self.onmessage = ({ data }: MessageEvent<InboundMessage>) => {
         if (moonshineStream) {
           await finalizeMoonshineStream();
         }
+        nemotronTranscriber?.resetStream?.();
         postMessage({ type: "partial", text: "" });
         postMessage({ type: "idle" });
       })
@@ -314,9 +315,13 @@ async function transcribe(message: Extract<InboundMessage, { type: "transcribe" 
     const recognizer = (nemotronTranscriber ?? await load()) as NemotronBrowserASR;
     const { logMelSpectrogram } = await import("./nemotron/audio");
     const audio = message.sampleRate === 16000 ? message.audio : resampleLinear(message.audio, message.sampleRate, 16000);
-    const text = await recognizer.transcribe(logMelSpectrogram(audio), 101, ({ text }) => {
+    const mel = logMelSpectrogram(audio);
+    const onProgress = ({ text }: { text: string }) => {
       postMessage({ type: "partial", text });
-    });
+    };
+    const text = message.isFinal
+      ? await recognizer.transcribe(mel, 101, onProgress)
+      : await recognizer.transcribe(mel, 101, onProgress, undefined, !message.startsNewParagraph);
     postMessage({ type: "partial", text: "" });
     postMessage({ type: "segment", text: text.trim(), startsNewParagraph: message.startsNewParagraph,
       words: chunkTiming(text, message.offsetSeconds, audio.length / 16000) });
@@ -802,8 +807,20 @@ function applyTranscriptionSettings(nextSettings: AppSettings["transcription"]) 
     return;
   }
 
+  const requiresModelReload =
+    transcriptionSettings.modelId !== nextSettings.modelId ||
+    transcriptionSettings.device !== nextSettings.device;
+
   transcriptionSettings = { ...nextSettings };
+  if (!requiresModelReload) {
+    return;
+  }
+
+  const previousPipeline = transcriber;
   transcriber = null;
+  if (previousPipeline && typeof (previousPipeline as { dispose?: () => Promise<void> }).dispose === "function") {
+    void (previousPipeline as { dispose: () => Promise<void> }).dispose().catch(() => {});
+  }
   void nemotronTranscriber?.close();
   nemotronTranscriber = null;
   wasmTranscriber = null;
