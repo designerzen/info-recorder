@@ -129,7 +129,7 @@ test("PWA has install icons and opens in a new window offline under its deployme
     expect(png.readUInt32BE(20)).toBe(size);
   }
   await page.goto(`${origin}${base}#help`);
-  await expect(page.getByRole("heading", { name: "Help with Word Trail." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Help with Word-Trail." })).toBeVisible();
   await expect.poll(() => page.evaluate(async () => {
     const cacheNames = await caches.keys();
     const cacheName = cacheNames.find(name => name.startsWith("word-trail-app-"));
@@ -139,7 +139,7 @@ test("PWA has install icons and opens in a new window offline under its deployme
   await context.setOffline(true);
   const offline = await context.newPage();
   await offline.goto(`${origin}${base}?offline=1#help`);
-  await expect(offline.getByRole("heading", { name: "Help with Word Trail." })).toBeVisible();
+  await expect(offline.getByRole("heading", { name: "Help with Word-Trail." })).toBeVisible();
   expect(await offline.evaluate(() => crossOriginIsolated)).toBe(true);
   await offline.getByRole("link", { name: "Back to recorder", exact: true }).click();
   await expect(offline.getByRole("button", { name: "Start recording", exact: true })).toBeVisible();
